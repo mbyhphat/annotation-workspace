@@ -24,6 +24,7 @@ export function AuditDashboard({ batch }: { batch: Batch }) {
     <section className="panel padded">
       <h2>Quality audit</h2>
       <p>{audit.reviewed} manager decisions · {audit.samples} fully submitted samples · {audit.requested} returned for revision</p>
+      {!!audit.partial && <p>{audit.partial} partially submitted samples from cancelled groups are excluded from agreement and random audit rates.</p>}
       <p>Disputes resolved {audit.resolved} / {audit.disputed} · Mean time to approval {audit.minutes==null ? '—' : audit.minutes.toFixed(1)+' min'}</p>
       <p>Random audit coverage {audit.sampled} / {audit.eligible} eligible samples ·
         {' '}{audit.approved} audits approved · {audit.different} decisions differ from at least one original submission</p>
@@ -35,7 +36,7 @@ export function AuditDashboard({ batch }: { batch: Batch }) {
         return [names.get(id) ?? id.slice(0,8),submitted,audited,passed,audited-passed,
           audited ? fmt(passed/audited) : '—',requests,total ? fmt(2*matches/total) : '—']
       })} />
-    <p>¹ Counts only samples with all submissions in. Decision F1 excludes different texts.</p>
+    <p>¹ Counts submitted answers, including those retained after cancellation. Decision F1 excludes different texts.</p>
   </>
 }
 

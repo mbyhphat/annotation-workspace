@@ -6,7 +6,7 @@ import type { Annotation, Draft } from '../review/model'
 export type Batch = {
   id: string; dataset_id: string; name: string; dataset: string; config: Config & { shared: number }
   orphaned: { sample: string; index: number; reviewer: string; reviewers: string[]; shared: boolean; version: number; revision: boolean }[]
-  participants: string[]; pending: number; uncovered: number; created_at: string; created_by: string
+  participants: string[]; pending: number; uncovered: number; needs_admin: number; created_at: string; created_by: string
 }
 export type Task = {
   id: string; sample_index: number; language: string; source: Draft; draft: Draft | null
@@ -17,7 +17,7 @@ export type Item = {
   batch: string; sample: string; sample_index: number; language: string; mode: string; source_version: number
   reviewers: string[]; original: Annotation[]; source_text: string; answers: Answer[]; version: number
   current_sample: (Draft & { version: number }) | null
-  audit: boolean; disputed: boolean; flagged: boolean; state: string; decision: Draft | null
+  audit: boolean; disputed: boolean; flagged: boolean; partial: boolean; state: string; decision: Draft | null
   history: { action: string; actor: string; details: { note: string; reviewers?: string[] }; created_at: string }[]
   manager: string | null; ready_at: string | null; applied_at: string | null; applied_version: number | null; stratum: string; probability: number
 }
@@ -54,7 +54,7 @@ export function useTasks(id: string, view: string, search: string) {
   return { ...query, queryKey }
 }
 
-export type QueueEntry = Pick<Item, 'sample'|'sample_index'|'reviewers'|'manager'|'audit'|'disputed'|'flagged'|'state'|'version'> & { labels: string[] }
+export type QueueEntry = Pick<Item, 'sample'|'sample_index'|'reviewers'|'manager'|'audit'|'disputed'|'flagged'|'partial'|'state'|'version'> & { labels: string[] }
 export type Preview = Pick<Item, 'sample'|'sample_index'|'reviewers'|'source_text'|'original'|'language'|'source_version'> & {
   answers: Pick<Answer, 'reviewer'|'revision'|'body'>[]
 }
@@ -101,7 +101,7 @@ export function useReport(id: string) {
   })
 }
 type Audit = {
-  samples: number; reviewed: number; requested: number; disputed: number; resolved: number; minutes: number | null
+  samples: number; partial: number; reviewed: number; requested: number; disputed: number; resolved: number; minutes: number | null
   eligible: number; sampled: number; approved: number; different: number
   reviewers: Record<string, { submitted: number; audited: number; passed: number; matches: number; total: number; requests: number }>
 }

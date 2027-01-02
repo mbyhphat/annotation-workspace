@@ -1576,6 +1576,72 @@ test('Quality batch keeps the excluded reviewer single, submits privately and ex
   assert.deepEqual(errors,[])
 })
 
+test('Cancelling a partial quality group sends the submitted answer to an independent admin', async t => {
+  process.env.VITE_SUPABASE_URL = api
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'test'
+  const server = await createServer({ envDir: false, server: { host: '127.0.0.1', hmr: false } })
+  t.after(() => server.close())
+  await server.listen()
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(15000)
+  const { errors, importAnotherDataset, existingUser } = await installApi(page,t)
+  t.after(() => { if (errors.length) t.diagnostic(errors.join(' | ')) })
+  const people = ['first@example.org','second@example.org']
+  for (const email of people) await existingUser(email,'reviewer')
+  await importAnotherDataset(samples[0])
+  const button = name => page.getByRole('button', { name, exact: true })
+  const link = name => page.getByRole('link', { name, exact: true }).click()
+  const login = async email => {
+    await page.locator('#email').fill(email)
+    await page.locator('#password').fill('test-password')
+    await page.locator('form button[type=submit]').click()
+  }
+  await page.goto(server.resolvedUrls.local[0])
+  await login(user.email)
+  await link('Assignments')
+  await button('New assignment').click()
+  await button('Bulk assignment').click()
+  await page.getByLabel('Assignment name').fill('Partial QC')
+  await page.getByLabel('Sample source').selectOption('dataset')
+  for (const email of people) await page.getByLabel(email,{exact:true}).check()
+  await page.getByLabel('Enable cross-annotation').check()
+  await button('Select all for cross-annotation').click()
+  await button('Create 2 assignments').click()
+  await page.getByText('0% · 0 of 2 checked').waitFor()
+  await button('Sign out').click()
+  await login(people[0])
+  await link('My assignments')
+  await page.getByText('Partial QC',{exact:true}).click()
+  await page.locator('button.list-row').click()
+  await button('Check & next').click()
+  await button('Checked (1)').waitFor()
+  await button('Sign out').click()
+  await login(user.email)
+  await link('Assignments')
+  const confirm = page.waitForEvent('dialog').then(async dialog => {
+    await dialog.accept()
+    assert.match(dialog.message(), /Quality Review for an independent admin/)
+  })
+  await button('Cancel group').click()
+  await confirm
+  await page.getByText('Group closed · 1 checked · 1 released').waitFor()
+  await link('Quality review')
+  await page.getByText('1 / 2 submitted').waitFor()
+  await button('Review next').click()
+  await page.getByText('Partial submission',{exact:true}).waitFor()
+  assert.equal(await page.getByText('Agreed',{exact:true}).count(),0)
+  assert.equal(await button('Request changes').count(),0)
+  await button('Use option 1').click()
+  page.once('dialog', dialog => dialog.accept())
+  await button('Approve & next').click()
+  await button('Resolved (1)').waitFor()
+  await button('Agreement').click()
+  await page.getByText(/0 \/ 1 shared samples ready/).waitFor()
+  assert.deepEqual(errors,[])
+})
+
 test('A sole manager can annotate single samples but cannot approve a flagged submission', async t => {
   process.env.VITE_SUPABASE_URL = api
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'test'

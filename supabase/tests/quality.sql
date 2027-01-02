@@ -212,10 +212,6 @@ begin
     perform cancel_assignment(am);
     raise exception 'cancelled one quality assignment';
   exception when raise_exception then assert sqlerrm like 'Quality assignments%'; end;
-  begin
-    perform cancel_assignment(batch,true);
-    raise exception 'lost a partial shared submission';
-  exception when raise_exception then assert sqlerrm like 'Finish partially%'; end;
   select id into ab from list_assignments(project) where assignee=b;
   perform set_config('request.jwt.claim.sub',b::text,true);
   perform submit_quality_task(ab,ids[1],0,draft);

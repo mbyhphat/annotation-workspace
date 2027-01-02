@@ -82,8 +82,8 @@ export function Assignments({ userId }: { userId: string }) {
     const who = group ? rows.length + (rows.length === 1 ? ' assignment' : ' assignments') : assignee(first.assignee)
     const message = cancel
       ? formatCount(done) + ' checked · ' + formatCount(count - done) + ' remaining.\n' +
-        'Completed checks and review history will stay. Unchecked samples will be released for reassignment.\n' +
-        (first.quality ? 'Shared samples with partial submissions and saved drafts must be finished first.\n' : '')
+        'Completed checks and review history will stay. Samples with no submissions will be released for reassignment.\n' +
+        (first.quality ? 'Partially submitted samples will go to Quality Review for an independent admin. Submit saved drafts first.\n' : '')
       : formatCount(count) + (count === 1 ? ' assigned check.\n' : ' assigned checks.\n') +
         (first.quality ? 'This also removes the linked quality batch.\n' : '') +
         'Samples, labels and review history will stay in the dataset.\n'

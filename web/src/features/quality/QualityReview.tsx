@@ -42,6 +42,8 @@ export function QualityReview({ userId }: { userId: string }) {
           onClick={() => set({ view: v.toLowerCase(), batch: batch.id, dataset: dataset || '' })}>{v}</button>)}
       </div>
       {!!batch.orphaned.length && <Reassign batch={batch} />}
+      {!!batch.needs_admin && <p role="alert">{batch.needs_admin} partial {batch.needs_admin === 1 ? 'submission needs' : 'submissions need'} an independent project admin.
+        An admin who submitted an answer cannot approve it. Assign another admin in Settings.</p>}
       {!!batch.uncovered && <MissingManager key={'manager-'+batch.id} batch={batch} />}
       {view==='audit' ? <AuditDashboard batch={batch} /> : view==='agreement'
         ? <Agreement key={batch.id} batch={batch} batches={list} />
@@ -120,11 +122,11 @@ function Agreement({ batch, batches }: { batch: Batch; batches: Batch[] }) {
   return <AgreementDashboard batch={batch} items={query.data} batches={batches} />
 }
 
-type Status = Pick<Item, 'state'|'manager'|'audit'|'flagged'|'disputed'>
+type Status = Pick<Item, 'state'|'manager'|'audit'|'flagged'|'disputed'|'partial'>
 const queues = {
   Pending: (q: Status) => q.state==='review' || q.state==='resubmitted',
   Disagreements: (q: Status) => q.disputed && q.state==='review',
-  'Random audit': (q: Status) => q.audit && !q.disputed && q.state==='review',
+  'Random audit': (q: Status) => q.audit && !q.partial && !q.disputed && q.state==='review',
   Flagged: (q: Status) => q.flagged && q.state==='review',
   'Changes requested': (q: Status) => q.state==='revision',
   Resubmitted: (q: Status) => q.state==='resubmitted',
@@ -158,6 +160,8 @@ function Queue({ batch, userId }: { batch: Batch; userId: string }) {
   const [issue, setIssue] = useState('')
   const [manager, setManager] = useState('')
   const [search, setSearch] = useState('')
+  const canDecide = (item: Pick<Item, 'partial'|'reviewers'>) => !item.reviewers.includes(userId) &&
+    (item.partial ? isAdmin(project.role) : !batch.config.managers.length || batch.config.managers.includes(userId))
   const candidates = items.filter(q => queues[queue](q) && (!reviewer || q.reviewers.includes(reviewer))
     && (!manager || q.manager===manager)
     && (!search || sampleNumber(q.sample_index).includes(search) || q.sample===search)
@@ -180,7 +184,7 @@ function Queue({ batch, userId }: { batch: Batch; userId: string }) {
       if (error) throw error
     },
     onSuccess: (_, { action }) => {
-      if (action !== 'save') open(filtered.slice(pos+1).find(x => !x.reviewers.includes(userId))?.sample_index)
+      if (action !== 'save') open(filtered.slice(pos+1).find(canDecide)?.sample_index)
       refresh(client)
     },
   })
@@ -191,8 +195,7 @@ function Queue({ batch, userId }: { batch: Batch; userId: string }) {
     change('')
   }
   const name = (id: string) => project.names.get(id) ?? id.slice(0,8)
-  const editable = !!q && queues.Pending(q) && !q.reviewers.includes(userId)
-    && (!batch.config.managers.length || batch.config.managers.includes(userId))
+  const editable = !!q && queues.Pending(q) && canDecide(q)
   if (query.error) return <Failure error={query.error} retry={query.refetch} />
   if (!query.data) return <Loading />
   if (detail.error) return <Failure error={detail.error} retry={detail.refetch} />
@@ -201,16 +204,18 @@ function Queue({ batch, userId }: { batch: Batch; userId: string }) {
   if (q && row) return <>
     <label><input type="checkbox" checked={hidden} onChange={() => hide(!hidden)} /> Hide reviewer names</label>
     {q.answers.filter(a => a.flag).map(a => <p key={a.reviewer+a.revision}>Flag · {a.flag}</p>)}
-    {!editable && queues.Pending(q) && <p>An independent manager assigned to this batch must review this sample.</p>}
+    {q.partial && <p>The group was cancelled after {q.reviewers.length} of {batch.config.k} reviewers submitted.
+      Only an independent project admin can approve this sample.</p>}
+    {!q.partial && !editable && queues.Pending(q) && <p>An independent manager assigned to this batch must review this sample.</p>}
     {q.history.length>0 && <details><summary>Review history</summary>
       {q.history.map((h,i) => <p key={i}>{h.created_at} · {h.action} · {h.details.note}</p>)}</details>}
-    <Comparison key={q.sample+q.version} quality row={row} rows={[row]} indices={filtered.map(x=>x.sample_index)} select={open} labels={labels.data ?? []}
+    <Comparison key={q.sample+q.version} quality partial={q.partial} row={row} rows={[row]} indices={filtered.map(x=>x.sample_index)} select={open} labels={labels.data ?? []}
       userId={userId} editable={editable} busy={decide.isPending} reset={decide.reset}
       error={decide.error ? formatSupabaseError(decide.error) : ''}
       resolve={(_,body,note) => decide.mutate({ action:'save', body, note })}
       accept={editable ? (_,body,note) => decide.mutate({ action:'approve', body, note }) : undefined}
       apply={editable ? item => decide.mutate({ action:'approve', body:q.decision!, note:item.note ?? '' }) : undefined} />
-    {editable && <section className="panel padded space-y-3">
+    {editable && !q.partial && <section className="panel padded space-y-3">
       <h3>Request changes</h3>
       {q.reviewers.map((id,i) => <label key={id} className="mr-4"><input type="checkbox" checked={requested.includes(id)}
         onChange={e => request(e.target.checked ? [...requested,id] : requested.filter(r => r!==id))} />
@@ -239,7 +244,7 @@ function Queue({ batch, userId }: { batch: Batch; userId: string }) {
         <option value="">All reviewers</option>{batch.participants.map(id => <option key={id} value={id}>{name(id)}</option>)}</select>
       <select aria-label="Label" value={label} onChange={e => setLabel(e.target.value)}>
         <option value="">All labels</option>{labels.data?.map(l => <option key={l}>{l}</option>)}</select>
-      <Button disabled={!filtered.length} onClick={() => open(filtered.find(x => !x.reviewers.includes(userId))?.sample_index ?? filtered[0].sample_index)}>Review next</Button>
+      <Button disabled={!filtered.length} onClick={() => open(filtered.find(canDecide)?.sample_index ?? filtered[0].sample_index)}>Review next</Button>
     </div>
     {previews.error && <Failure error={previews.error} retry={previews.refetch} />}
     {previews.isPending && <Loading />}
@@ -249,8 +254,9 @@ function Queue({ batch, userId }: { batch: Batch; userId: string }) {
       if (!score) return null
       return <button key={x.sample} className="list-row w-full text-left" onClick={() => open(x.sample_index)}>
         <strong>{sampleNumber(x.sample_index)}</strong>
-        <span>{score.conflicts.join(' · ') || (x.flagged ? 'Flagged' : x.audit ? 'Audit' : 'Agreement')}</span>
-        <span>{score.agreement===null ? '—' : Math.round(score.agreement*100)+'%'}</span>
+        <span>{x.partial ? 'Partial submission' : score.conflicts.join(' · ') || (x.flagged ? 'Flagged' : x.audit ? 'Audit' : 'Agreement')}</span>
+        <span>{x.partial ? x.reviewers.length + ' / ' + batch.config.k + ' submitted'
+          : score.agreement===null ? '—' : Math.round(score.agreement*100)+'%'}</span>
         <span>{x.reviewers.includes(userId) ? 'Your submission' : x.state}</span>
       </button>
     })}</section>

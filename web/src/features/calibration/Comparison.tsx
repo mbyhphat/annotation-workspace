@@ -11,6 +11,7 @@ import { comparisonHighlights } from './highlights'
 
 export type DecisionProps = {
   quality?: boolean
+  partial?: boolean
   userId: string
   labels: string[]
   editable: boolean
@@ -61,7 +62,7 @@ export function TaggedText({ text, tags, highlights, original }: {
   </article>
 }
 
-export function Comparison({ quality, row, rows, indices, select, userId, labels, editable, busy, error, reset, resolve, apply, accept }: DecisionProps & {
+export function Comparison({ quality, partial, row, rows, indices, select, userId, labels, editable, busy, error, reset, resolve, apply, accept }: DecisionProps & {
   indices?: number[]
   row: Row; rows: Row[]; select: (index?: number) => void
 }) {
@@ -124,9 +125,11 @@ export function Comparison({ quality, row, rows, indices, select, userId, labels
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-y py-3 text-sm">
-      <strong className={row.conflicts.length ? 'text-amber-800' : 'text-link'}>{row.conflicts.join(' · ') || 'Agreed'}</strong>
-      {row.agreement !== null && <span>{Number((row.agreement * 100).toFixed(1))}% annotation agreement</span>}
-      {row.value !== null && <span>{Number((row.value * 100).toFixed(1))}% label + value F1</span>}
+      <strong className={partial || row.conflicts.length ? 'text-amber-800' : 'text-link'}>
+        {partial ? 'Partial submission' : row.conflicts.join(' · ') || 'Agreed'}
+      </strong>
+      {!partial && row.agreement !== null && <span>{Number((row.agreement * 100).toFixed(1))}% annotation agreement</span>}
+      {!partial && row.value !== null && <span>{Number((row.value * 100).toFixed(1))}% label + value F1</span>}
       <Button variant="link" size="sm" className="ml-auto @3xl:hidden"
         onClick={() => panel.current?.scrollIntoView()}>Final decision<ArrowDown /></Button>
     </div>
